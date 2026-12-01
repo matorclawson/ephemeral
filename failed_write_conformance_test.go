@@ -1,4 +1,4 @@
-//go:build unix
+//go:build linux
 
 // This test makes the operating system refuse a store's writes part of the way
 // through one transition. A child process lowers its file size limit and makes
@@ -6,6 +6,9 @@
 // call succeeds. A refused call must leave the run as it was, and repeating it
 // without a limit must record the whole transition. It covers a write that fails,
 // not a failing sync or a power loss.
+//
+// Linux only: it copies the database file alone, which needs the write-ahead log
+// to be gone after Close, and macOS's system SQLite keeps it.
 package ephemeral_test
 
 import (
