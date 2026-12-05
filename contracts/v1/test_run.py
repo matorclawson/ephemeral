@@ -24,6 +24,8 @@ for line in sys.stdin:
         result = {{"id": request["run"]}}
     elif request["op"] == "history":
         result = {{"events": []}}
+    elif request["op"] == "next_due":
+        result = {{"due": None}}
     print(json.dumps({{"ok": True, "result": result}}), flush=True)
 """
 
