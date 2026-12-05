@@ -22,7 +22,13 @@ pub fn string(out: &mut String, s: &str) {
 }
 
 /// Writes an object or array body: each item is preceded by a comma except the first.
-pub fn list<T>(out: &mut String, open: char, close: char, items: impl IntoIterator<Item = T>, mut item: impl FnMut(&mut String, T)) {
+pub fn list<T>(
+    out: &mut String,
+    open: char,
+    close: char,
+    items: impl IntoIterator<Item = T>,
+    mut item: impl FnMut(&mut String, T),
+) {
     out.push(open);
     for (i, value) in items.into_iter().enumerate() {
         if i > 0 {
@@ -39,6 +45,9 @@ mod tests {
     fn escapes_as_go_does() {
         let mut out = String::new();
         super::string(&mut out, "\"\\\u{8}\u{c}\n\r\t\u{0}\u{1f}<>&\u{2028}\u{2029}\u{7f}é");
-        assert_eq!(out, "\"\\\"\\\\\\b\\f\\n\\r\\t\\u0000\\u001f\\u003c\\u003e\\u0026\\u2028\\u2029\u{7f}é\"");
+        assert_eq!(
+            out,
+            "\"\\\"\\\\\\b\\f\\n\\r\\t\\u0000\\u001f\\u003c\\u003e\\u0026\\u2028\\u2029\u{7f}é\""
+        );
     }
 }

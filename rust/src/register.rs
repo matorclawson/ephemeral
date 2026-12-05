@@ -68,7 +68,9 @@ fn validate_graph(steps: &[Step]) -> Result<(), Error> {
         }
         match x.kind.as_str() {
             "child" if x.children.len() != 1 => return invalid("child step needs one child"),
-            "parallel" if x.children.is_empty() || x.children.len() > 64 => return invalid("parallel needs 1..64 children"),
+            "parallel" if x.children.is_empty() || x.children.len() > 64 => {
+                return invalid("parallel needs 1..64 children")
+            }
             "child" | "parallel" => {}
             _ if !x.children.is_empty() => return invalid("unexpected children"),
             _ => {}
@@ -162,7 +164,11 @@ fn encode_step(out: &mut String, x: &Step) {
     if !x.name.is_empty() {
         fields.push(("name", Value::Text(&x.name)));
     }
-    for (key, value) in [("millis", x.millis), ("attempts", x.attempts), ("backoff_ms", x.backoff_millis)] {
+    for (key, value) in [
+        ("millis", x.millis),
+        ("attempts", x.attempts),
+        ("backoff_ms", x.backoff_millis),
+    ] {
         if value != 0 {
             fields.push((key, Value::Number(value)));
         }
@@ -180,9 +186,16 @@ impl Store {
         steps.iter().try_for_each(validate_step)?;
         let spec = encode(steps);
         self.transaction(|| {
-            let found = self.query("SELECT spec FROM definitions WHERE name=? AND version=?", params![name, version])?;
+            let found = self.query(
+                "SELECT spec FROM definitions WHERE name=? AND version=?",
+                params![name, version],
+            )?;
             if let Some(row) = found.first() {
-                return if row[0] == spec.as_bytes() { Ok(()) } else { Err(Error::VersionConflict) };
+                return if row[0] == spec.as_bytes() {
+                    Ok(())
+                } else {
+                    Err(Error::VersionConflict)
+                };
             }
             for child in steps.iter().flat_map(|step| &step.children) {
                 let sql = "SELECT 1 FROM definitions WHERE name=? AND version=?";

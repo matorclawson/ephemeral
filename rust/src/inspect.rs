@@ -74,7 +74,11 @@ impl Store {
             attempt: number(&v[6]),
             due_millis: number(&v[7]),
             value: v[8].clone(),
-            attributes: rows.iter().filter(|r| !r[9].is_empty()).map(|r| (text(&r[9]), text(&r[10]))).collect(),
+            attributes: rows
+                .iter()
+                .filter(|r| !r[9].is_empty())
+                .map(|r| (text(&r[9]), text(&r[10])))
+                .collect(),
         })
     }
 
@@ -82,7 +86,10 @@ impl Store {
     pub fn list(&self, state: &str, after: &str, limit: i64) -> Result<Vec<String>, Error> {
         page(limit)?;
         let rows = if state.is_empty() {
-            self.query("SELECT id FROM runs WHERE id>? ORDER BY id LIMIT ?", params![after, limit])?
+            self.query(
+                "SELECT id FROM runs WHERE id>? ORDER BY id LIMIT ?",
+                params![after, limit],
+            )?
         } else {
             let sql = "SELECT id FROM runs WHERE state=? AND id>? ORDER BY id LIMIT ?";
             self.query(sql, params![state, after, limit])?
@@ -91,7 +98,14 @@ impl Store {
     }
 
     /// Runs with an exact attribute, filtered by state (unless empty) before the limit.
-    pub fn find_in_state(&self, key: &str, value: &str, state: &str, after: &str, limit: i64) -> Result<Vec<String>, Error> {
+    pub fn find_in_state(
+        &self,
+        key: &str,
+        value: &str,
+        state: &str,
+        after: &str,
+        limit: i64,
+    ) -> Result<Vec<String>, Error> {
         page(limit)?;
         let mut sql = String::from("SELECT run FROM attrs WHERE k=? AND v=? AND run>?");
         let limit = limit.to_string();

@@ -28,9 +28,16 @@ fn base64(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for chunk in bytes.chunks(3) {
-        let n = chunk.iter().enumerate().fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
         for i in 0..4 {
-            out.push(if i <= chunk.len() { char::from(DIGITS[(n >> (18 - 6 * i)) as usize & 63]) } else { '=' });
+            out.push(if i <= chunk.len() {
+                char::from(DIGITS[(n >> (18 - 6 * i)) as usize & 63])
+            } else {
+                '='
+            });
         }
     }
     out
@@ -75,9 +82,15 @@ fn answer(store: &mut Option<Store>, r: Request) -> Result<Value, Failure> {
                 .collect();
             json!({ "events": events })
         }),
-        "list" => s.list(&r.state, &r.after_id, r.limit).map(|runs| json!({ "runs": runs })),
-        "find" => s.find_in_state(&r.key, &r.equal, &r.state, &r.after_id, r.limit).map(|runs| json!({ "runs": runs })),
-        "next_due" => s.next_due(&r.queue).map(|due| json!({ "due": due.map(|d| d.to_string()) })),
+        "list" => s
+            .list(&r.state, &r.after_id, r.limit)
+            .map(|runs| json!({ "runs": runs })),
+        "find" => s
+            .find_in_state(&r.key, &r.equal, &r.state, &r.after_id, r.limit)
+            .map(|runs| json!({ "runs": runs })),
+        "next_due" => s
+            .next_due(&r.queue)
+            .map(|due| json!({ "due": due.map(|d| d.to_string()) })),
         other => return Err(("other", format!("unknown op {other:?}"))),
     };
     result.map_err(refused)

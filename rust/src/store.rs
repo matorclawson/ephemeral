@@ -45,7 +45,9 @@ pub(crate) fn number(column: &[u8]) -> i64 {
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Store, Error> {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let store = Store { db: Connection::open_with_flags(path, flags)? };
+        let store = Store {
+            db: Connection::open_with_flags(path, flags)?,
+        };
         store.db.busy_timeout(Duration::from_millis(5000))?;
         for statement in SCHEMA.iter().chain([&CHILDREN]) {
             store.query(statement, [])?;
