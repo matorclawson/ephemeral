@@ -24,7 +24,7 @@ install: build
 	install -Dm755 ephemeral "$(DESTDIR)$(PREFIX)/bin/ephemeral"
 release: arm64
 	python3 scripts/package.py
-verify: test test-portable release
+verify: test test-portable contracts release
 	@files=$$(find . -name '*.go' -not -path './vendor/*') || exit 1; out=$$(gofmt -l $$files) || exit 1; test -z "$$out" || { echo "gofmt needed:"; echo "$$out"; exit 1; }
 	$(GO) vet -mod=vendor ./...
 	python3 scripts/check_archives.py
@@ -41,6 +41,14 @@ release-check:
 	listed=$$(awk '{print $$2}' SHA256SUMS | LC_ALL=C sort); \
 	test "$$listed" = "$$want" || { echo "SHA256SUMS must list exactly:"; echo "$$want"; echo "listed:"; echo "$$listed"; exit 1; }; \
 	sha256sum --strict -c SHA256SUMS
+
+# The cases of contracts/v1, with each SQLite backend opening the other's stores.
+.PHONY: contracts
+contracts:
+	python3 contracts/v1/test_run.py
+	CGO_ENABLED=1 $(GO) build $(FLAGS) -o $(DIST)/contracts/system ./cmd/ephemeral-conform
+	CGO_ENABLED=0 $(GO) build $(FLAGS) -o $(DIST)/contracts/portable ./cmd/ephemeral-conform
+	python3 contracts/v1/run.py --engine system=$(DIST)/contracts/system --engine portable=$(DIST)/contracts/portable
 
 .PHONY: examples
 examples:

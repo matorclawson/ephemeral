@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `contracts/v1`, engine contract cases that do not depend on the implementation language, with a driver for this engine. `make contracts` runs them with both SQLite backends, and `make verify` includes it. The released commands and the database format are unchanged.
+
 ## 0.3.0 — 2026-11-26
 
 - Added `make release-check`, which checks the built archives against SHA256SUMS in a fresh directory.

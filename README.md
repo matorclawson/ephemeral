@@ -222,7 +222,7 @@ The terminal image is the output of one run of the source quick start on Apple M
 
 ## Contributing
 
-Open an issue or pull request at https://github.com/rodriveracom/ephemeral. Run `make verify` before submitting. It tests both SQLite backends, builds the release archives into dist/ and checks them, and runs gofmt and go vet. It needs Go 1.25+, Python 3, a C compiler and the system SQLite library (libsqlite3). Native ARM64 checks also run in GitHub Actions on pull requests.
+Open an issue or pull request at https://github.com/rodriveracom/ephemeral. Run `make verify` before submitting. It tests both SQLite backends, builds the release archives into dist/ and checks them, and runs gofmt and go vet. It needs Go 1.25+, Python 3, a C compiler and the system SQLite library (libsqlite3). It also runs the [contract cases](contracts/v1/README.md), which any implementation of the engine must pass. Native ARM64 checks also run in GitHub Actions on pull requests.
 
 Run as: your normal user. Where: a Linux or macOS machine with those tools, in the repository root. sudo: no.
 
