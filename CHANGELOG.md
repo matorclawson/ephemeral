@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Began a Rust port in `rust/`, held to `contracts/v1`: open and schema, definition registration and the read operations. It is not released. `make contracts-rust` is its gate.
 - Added `contracts/v1`, engine contract cases that do not depend on the implementation language, with a driver for this engine. `make contracts` runs them with both SQLite backends, and `make verify` includes it. The released commands and the database format are unchanged.
 
 ## 0.3.0 — 2026-11-26

@@ -18,7 +18,8 @@ python3 contracts/v1/run.py --engine go=PATH --engine rust=PATH
 ```
 
 A case that passes with the pair `go->rust` shows that the second engine reads and continues a store the first one wrote,
-and `rust->go` shows the way back.
+and `rust->go` shows the way back. `--pair FIRST:SECOND` runs only that order, for an engine that does not yet perform
+every operation.
 
 ## Driver protocol
 

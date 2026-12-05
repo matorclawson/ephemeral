@@ -14,6 +14,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make test test-portable examples release verify
+      - run: make contracts-rust
       - run: |
           cp dist/linux-arm64/ephemeral ./ephemeral
           python3 examples/demo.py

@@ -50,6 +50,20 @@ contracts:
 	CGO_ENABLED=0 $(GO) build $(FLAGS) -o $(DIST)/contracts/portable ./cmd/ephemeral-conform
 	python3 contracts/v1/run.py --engine system=$(DIST)/contracts/system --engine portable=$(DIST)/contracts/portable
 
+# The Rust engine's gate: format, lints, tests, then the cases of the rows ported so far. The inspection case needs
+# runs, which only the Go engine starts yet, so it runs in one order.
+.PHONY: contracts-rust
+contracts-rust:
+	cd rust && cargo fmt --check
+	cd rust && CARGO_TARGET_DIR=../$(DIST)/rust cargo clippy --locked --all-targets -- -D warnings
+	cd rust && CARGO_TARGET_DIR=../$(DIST)/rust cargo test --locked
+	cd rust && CARGO_TARGET_DIR=../$(DIST)/rust cargo build --locked --release
+	CGO_ENABLED=1 $(GO) build $(FLAGS) -o $(DIST)/contracts/system ./cmd/ephemeral-conform
+	python3 contracts/v1/run.py --engine go=$(DIST)/contracts/system --engine rust=$(DIST)/rust/release/ephemeral-conform \
+		--case register --case register-refusals --case schema
+	python3 contracts/v1/run.py --engine go=$(DIST)/contracts/system --engine rust=$(DIST)/rust/release/ephemeral-conform \
+		--pair go:rust --case inspect
+
 .PHONY: examples
 examples:
 	CGO_ENABLED=0 $(GO) build $(FLAGS) -o ephemeral ./cmd/ephemeral

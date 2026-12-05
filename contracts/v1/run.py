@@ -330,6 +330,7 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--engine", action="append", required=True, metavar="NAME=PATH")
     parser.add_argument("--case", action="append", help="a case file's name without .json")
+    parser.add_argument("--pair", action="append", metavar="FIRST:SECOND", help="run only these ordered pairs")
     parser.add_argument("--cases", type=pathlib.Path, default=CASES)
     options = parser.parse_args(arguments)
     engines = {}
@@ -338,6 +339,12 @@ def main(arguments=None):
         if not (name and found and path) or name in engines:
             parser.error(f"bad or repeated engine {text!r}")
         engines[name] = str(pathlib.Path(path).resolve())
+    pairs = [(first, second) for first in engines for second in engines]
+    if options.pair:
+        pairs = [tuple(text.split(":")) for text in options.pair]
+        for pair in pairs:
+            if len(pair) != 2 or not set(pair) <= set(engines):
+                parser.error(f"bad pair {':'.join(pair)!r}")
     files = {p.stem: p for p in sorted(options.cases.glob("*.json"))}
     for name in options.case or []:
         if name not in files:
@@ -346,16 +353,15 @@ def main(arguments=None):
         files = {name: files[name] for name in options.case}
     passed = failed = 0
     for name, path in files.items():
-        for first in engines:
-            for second in engines:
-                label = f"{name} {first}->{second}"
-                try:
-                    run_case(json.loads(path.read_text())["steps"], engines[first], engines[second])
-                    passed += 1
-                    print("PASS", label)
-                except Exception as e:  # whatever an engine does wrong fails its case, and the rest still run
-                    failed += 1
-                    print("FAIL", label, f"{type(e).__name__}: {e}")
+        for first, second in pairs:
+            label = f"{name} {first}->{second}"
+            try:
+                run_case(json.loads(path.read_text())["steps"], engines[first], engines[second])
+                passed += 1
+                print("PASS", label)
+            except Exception as e:  # whatever an engine does wrong fails its case, and the rest still run
+                failed += 1
+                print("FAIL", label, f"{type(e).__name__}: {e}")
     print(f"{passed} passed, {failed} failed")
     return 0 if passed and not failed else 1
 

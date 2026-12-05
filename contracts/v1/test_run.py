@@ -111,6 +111,16 @@ class RunnerTest(unittest.TestCase):
         with self.assertRaises(run.Failed):
             run.run_case([{"do": "db", "query": "SELECT 1", "rows": [["1"]]}], one, one)
 
+    def test_pair_selects_who_opens_first(self):
+        one, two = self.fake("one", '["a"]'), self.fake("two", "[]")
+        (self.folder / "list.json").write_text(json.dumps({"steps": [{"do": "list", "expect": {"runs": ["a"]}}]}))
+        arguments = ["--engine", "one=" + one, "--engine", "two=" + two, "--cases", str(self.folder), "--pair"]
+        for pair, status in [("one:two", 0), ("two:one", 1)]:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(run.main(arguments + [pair]), status, pair)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            run.main(arguments + ["one:three"])
+
     def test_a_failure_or_nothing_run_fails(self):
         one = self.fake("one", "[]")
         cases, empty = self.folder / "cases", self.folder / "empty"
