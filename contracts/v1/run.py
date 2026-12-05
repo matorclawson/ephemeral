@@ -21,6 +21,9 @@ import time
 
 CASES = pathlib.Path(__file__).resolve().parent / "cases"
 BYTES = {"input", "value", "failure", "data"}
+CHILD = "child-[0-9a-f]{32}"
+# Events whose data the engine builds around its own due time.
+DUE_EVENTS = {"ActivityScheduled", "SignalWaitStarted", "TimerStarted"}
 REPLY_SECONDS = 30
 # The fields a request may carry. "state" and "after" are not bytes.
 FIELDS = {"name", "version", "steps", "run", "queue", "input", "attrs", "lease_ms", "token",
@@ -45,9 +48,13 @@ class Engine:
         self.lines = queue.Queue()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
-        reply = self.call({"op": "open", "db": db})
-        if not reply.get("ok"):
-            raise Failed(f"open: {reply}")
+        try:
+            reply = self.call({"op": "open", "db": db})
+            if not reply["ok"]:
+                raise Failed(f"open: {reply}")
+        except BaseException:
+            self.kill()
+            raise
 
     def _read(self):
         for line in self.process.stdout:
@@ -63,7 +70,10 @@ class Engine:
             raise Failed(f"no reply to {request['op']}: {type(e).__name__}") from None
         if line is None:
             raise Failed(f"driver ended during {request['op']}")
-        return json.loads(line)
+        reply = json.loads(line)
+        if not isinstance(reply, dict) or not isinstance(reply.get("ok"), bool):
+            raise Failed(f"not a reply to {request['op']}: {reply!r}")
+        return reply
 
     def close(self):
         self.process.stdin.close()
@@ -122,32 +132,58 @@ class Case:
         self.saved = {}
         self.children = {}
 
-    def stable(self, value):
-        """Replace what differs from run to run: due times and child run IDs."""
-        if isinstance(value, list):
-            return [self.stable(v) for v in value]
-        if isinstance(value, dict):
-            return {k: self.stable(v) for k, v in value.items()}
-        if not isinstance(value, str):
-            return value
-        value = re.sub(r'"due":\d+', '"due":T', value)
-        return re.sub(r"child-[0-9a-f]{32}",
-                      lambda m: self.children.setdefault(m[0], f"child#{len(self.children) + 1}"), value)
+    def alias(self, run):
+        """child#1, child#2 and so on for random child run IDs; other IDs as they are."""
+        if isinstance(run, str) and re.fullmatch(CHILD, run):
+            return self.children.setdefault(run, f"child#{len(self.children) + 1}")
+        return run
 
-    def substitute(self, value):
+    def stable(self, result):
+        """Replace what differs from run to run, only where the engine itself writes it: run IDs, and the due times
+        and child IDs inside event data it builds. Inputs, results, signals and failures stay as they are."""
+        if not isinstance(result, dict):
+            return result
+        out = dict(result)
+        if isinstance(out.get("task"), dict):
+            out["task"] = dict(out["task"], run=self.alias(out["task"].get("run")))
+        if "id" in out:
+            out["id"] = self.alias(out["id"])
+        if isinstance(out.get("runs"), list):
+            out["runs"] = [self.alias(run) for run in out["runs"]]
+        if isinstance(out.get("events"), list):
+            out["events"] = [self.event(event) for event in out["events"]]
+        return out
+
+    def event(self, event):
+        kind, data = event.get("kind"), event.get("data")
+        if not isinstance(data, str):
+            return event
+        if kind in DUE_EVENTS:
+            data = re.sub(r'\A\{"due":\d+,"name":', '{"due":T,"name":', data)
+        elif kind == "ChildrenStarted" and re.fullmatch(rf'\["{CHILD}"(,"{CHILD}")*\]', data):
+            data = re.sub(CHILD, lambda m: self.alias(m[0]), data)
+        elif kind == "WorkflowFailed":
+            found = re.fullmatch(rf"child ({CHILD}) (failed|cancelled)", data)
+            if found:
+                data = f"child {self.alias(found[1])} {found[2]}"
+        return dict(event, data=data)
+
+    def substitute(self, value, expected=False):
+        """Replace "$name" by what was saved. In an expectation a saved child ID becomes its child#N."""
         if isinstance(value, list):
-            return [self.substitute(v) for v in value]
+            return [self.substitute(v, expected) for v in value]
         if isinstance(value, dict):
-            return {k: self.substitute(v) for k, v in value.items()}
+            return {k: self.substitute(v, expected) for k, v in value.items()}
         if isinstance(value, str) and value.startswith("$") and value[1:].isidentifier():
             if value[1:] not in self.saved:
                 raise Failed(f"nothing saved as {value}")
-            return self.saved[value[1:]]
+            saved = self.saved[value[1:]]
+            return self.alias(saved) if expected else saved
         return value
 
     def match(self, want, got, where):
         if want == "<nonzero>":
-            if got in (None, 0, "", "0", False):
+            if got in (None, 0, "", "0", False, [], {}):
                 raise Failed(f"{where}: want a value, got {got!r}")
             return
         if isinstance(want, dict) and isinstance(got, dict):
@@ -174,10 +210,11 @@ class Case:
 
 
 def snapshot(engine):
-    """Everything the public reads show, and the schema."""
+    """What the public reads show: every run with its description and history, and for every state, attribute and
+    queue found there the matching list, find and next_due."""
     def ask(request):
         reply = engine.call(request)
-        if not reply.get("ok"):
+        if not reply["ok"] or not isinstance(reply.get("result"), dict):
             raise Failed(f"snapshot {request['op']}: {reply}")
         return reply["result"]
 
@@ -185,12 +222,20 @@ def snapshot(engine):
     if len(runs) >= 1000:
         raise Failed("too many runs for a snapshot")
     out = {}
+    states, attrs, queues = set(), set(), set()
     for run in runs:
         events = ask({"op": "history", "run": run, "limit": 1000})["events"]
         if len(events) >= 1000:
             raise Failed("too many events for a snapshot")
-        out[run] = [ask({"op": "describe", "run": run}), events]
-    return out
+        described = ask({"op": "describe", "run": run})
+        out[run] = [described, events]
+        states.add(described.get("state", ""))
+        queues.add(described.get("queue", ""))
+        attrs.update((described.get("attrs") or {}).items())
+    reads = [{"op": "list", "state": state, "limit": 1000} for state in sorted(states)]
+    reads += [{"op": "find", "key": key, "equal": value, "limit": 1000} for key, value in sorted(attrs)]
+    reads += [{"op": "next_due", "queue": q} for q in sorted(queues)]
+    return out, [ask(read) for read in reads]
 
 
 SCHEMA = "SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name"
@@ -240,7 +285,7 @@ def run_case(steps, first, second):
                 if do == "sleep":
                     time.sleep(step["ms"] / 1000)
                 elif do == "db":
-                    case.match(case.substitute(step["rows"]), case.stable(case.query(step["query"])), where)
+                    case.match(case.substitute(step["rows"]), case.query(step["query"]), where)
                 elif do == "switch":
                     before = snapshot(engine), case.query(SCHEMA)
                     engine.close()
@@ -265,10 +310,9 @@ def run_case(steps, first, second):
                     if not reply.get("ok"):
                         raise Failed(f"{where}: {reply}")
                     result = decode(reply.get("result"))
+                    stable = case.stable(result)
                     if "expect" in step:
-                        # Expected child IDs are written as child#N or as "$name".
-                        want = case.stable(case.substitute(step["expect"]))
-                        case.match(want, case.stable(result), where)
+                        case.match(case.substitute(step["expect"], expected=True), stable, where)
                     for name, path in step.get("save", {}).items():
                         value = result
                         for part in path.split("."):
@@ -309,7 +353,7 @@ def main(arguments=None):
                     run_case(json.loads(path.read_text())["steps"], engines[first], engines[second])
                     passed += 1
                     print("PASS", label)
-                except (Failed, OSError, ValueError, KeyError, sqlite3.Error, subprocess.TimeoutExpired) as e:
+                except Exception as e:  # whatever an engine does wrong fails its case, and the rest still run
                     failed += 1
                     print("FAIL", label, f"{type(e).__name__}: {e}")
     print(f"{passed} passed, {failed} failed")

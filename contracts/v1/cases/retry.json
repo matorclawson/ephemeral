@@ -5,12 +5,15 @@
   {"do": "start", "run": "r", "name": "job", "version": 1, "queue": "q", "input": "0"},
   {"do": "poll", "queue": "q", "lease_ms": 60000, "expect": {"task": {"attempt": 1}}, "save": {"t": "task.token"}},
   {"do": "finish", "run": "r", "token": "$t", "failure": {"base64": "/2J1c3k="}},
+  {"do": "db", "query": "SELECT r.due - e.at BETWEEN 1250 AND 1750 FROM runs r JOIN events e ON e.run=r.id WHERE r.id='r' AND e.kind='RetryScheduled' ORDER BY e.seq DESC LIMIT 1", "rows": [[1]]},
+  {"do": "db", "query": "SELECT typeof(data) FROM events WHERE kind='ActivityFailed'", "rows": [["text"]]},
   {"do": "poll", "queue": "q", "lease_ms": 60000, "expect": {"task": null}},
   {"do": "switch"},
   {"do": "sleep", "ms": 1700},
   {"do": "poll", "queue": "q", "lease_ms": 60000, "expect": {"task": {"attempt": 2, "input": "0"}}, "save": {"u": "task.token"}},
   {"do": "finish", "run": "r", "token": "$t", "value": "1", "error": "stale"},
   {"do": "finish", "run": "r", "token": "$u", "failure": "busy"},
+  {"do": "db", "query": "SELECT r.due - e.at BETWEEN -250 AND 250 FROM runs r JOIN events e ON e.run=r.id WHERE r.id='r' AND e.kind='RetryScheduled' ORDER BY e.seq DESC LIMIT 1", "rows": [[1]]},
   {"do": "poll", "queue": "q", "lease_ms": 60000, "expect": {"task": {"attempt": 3}}, "save": {"v": "task.token"}},
   {"do": "finish", "run": "r", "token": "$v", "failure": "gone"},
   {"do": "poll", "queue": "q", "lease_ms": 60000, "expect": {"task": null}},
@@ -24,6 +27,14 @@
   {"do": "poll", "queue": "q", "lease_ms": 60000, "save": {"w": "task.token"}},
   {"do": "fail_permanent", "run": "p", "token": "$w", "failure": "", "error": "invalid"},
   {"do": "fail_permanent", "run": "p", "token": "$w", "failure": "rejected"},
-  {"do": "history", "run": "p", "after": 14, "limit": 100, "expect": {"events": [{"kind": "ActivityFailed", "data": "rejected"}, {"kind": "WorkflowFailed", "data": "rejected"}]}}
+  {"do": "history", "run": "p", "after": 14, "limit": 100, "expect": {"events": [{"kind": "ActivityFailed", "data": "rejected"}, {"kind": "WorkflowFailed", "data": "rejected"}]}},
+  {"do": "register", "name": "fixed", "version": 1, "steps": [{"kind": "activity", "name": "send", "attempts": 2, "backoff_ms": 1500}]},
+  {"do": "start", "run": "b", "name": "fixed", "version": 1, "queue": "qb", "input": "0"},
+  {"do": "poll", "queue": "qb", "lease_ms": 60000, "save": {"b": "task.token"}},
+  {"do": "finish", "run": "b", "token": "$b", "failure": "busy"},
+  {"do": "db", "query": "SELECT r.due - e.at BETWEEN 1250 AND 1750 FROM runs r JOIN events e ON e.run=r.id WHERE r.id='b' AND e.kind='RetryScheduled' ORDER BY e.seq DESC LIMIT 1", "rows": [[1]]},
+  {"do": "poll", "queue": "qb", "lease_ms": 60000, "expect": {"task": null}},
+  {"do": "sleep", "ms": 1700},
+  {"do": "poll", "queue": "qb", "lease_ms": 60000, "expect": {"task": {"run": "b", "attempt": 2}}}
  ]
 }

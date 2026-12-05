@@ -51,14 +51,26 @@ class RunnerTest(unittest.TestCase):
     def test_match_is_strict(self):
         case = run.Case("unused")
         case.match({"a": [1, "<nonzero>"]}, {"a": [1, "x"], "b": 2}, "")
-        for want, got in [(1, True), (1, "1"), ({"a": 1}, {}), ([1], [1, 2]), ("<nonzero>", "0"), (None, {})]:
+        for want, got in [(1, True), (1, "1"), ({"a": 1}, {}), ([1], [1, 2]), ("<nonzero>", "0"), ("<nonzero>", []),
+                          ("<nonzero>", {}), (None, {})]:
             with self.subTest(want=want, got=got), self.assertRaises(run.Failed):
                 case.match(want, got, "")
 
-    def test_child_ids_keep_their_order(self):
+    def test_only_engine_written_values_are_replaced(self):
         case = run.Case("unused")
         first, second = "child-" + "a" * 32, "child-" + "b" * 32
-        self.assertEqual(case.stable([second, first, second]), ["child#1", "child#2", "child#1"])
+        self.assertEqual(case.stable({"runs": [second, first, second]}), {"runs": ["child#1", "child#2", "child#1"]})
+        payload = '{"due":5,"name":"' + first + '"}'
+        events = [{"kind": "ActivityScheduled", "data": '{"due":7,"name":"x \\"due\\":8"}'},
+                  {"kind": "ChildrenStarted", "data": f'["{first}","{second}"]'},
+                  {"kind": "WorkflowFailed", "data": f"child {first} failed"},
+                  {"kind": "WorkflowStarted", "data": payload}, {"kind": "ActivityFailed", "data": payload},
+                  {"kind": "WorkflowFailed", "data": payload}]
+        got = [e["data"] for e in case.stable({"events": events})["events"]]
+        self.assertEqual(got, ['{"due":T,"name":"x \\"due\\":8"}', '["child#2","child#1"]', "child child#2 failed",
+                               payload, payload, payload])
+        self.assertEqual(case.stable({"task": {"run": first, "input": payload}})["task"],
+                         {"run": "child#2", "input": payload})
 
     def test_expected_error_and_result(self):
         one = self.fake("one", '["a"]')
@@ -72,6 +84,30 @@ class RunnerTest(unittest.TestCase):
         run.run_case([{"do": "switch"}], one, one)
         with self.assertRaisesRegex(run.Failed, "the other engine reads"):
             run.run_case([{"do": "switch"}], one, two)
+
+    def test_a_bad_driver_fails(self):
+        for name, body in [("exit", 'print(\'{"ok": true}\', flush=True)\nsys.stdin.read()\nsys.exit(3)'),
+                           ("list", 'print("[]", flush=True)\nsys.stdin.read()'),
+                           ("refuses", 'print(\'{"ok": false}\', flush=True)\nsys.stdin.read()')]:
+            path = self.folder / name
+            path.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.readline()\n{body}\n")
+            path.chmod(0o700)
+            with self.subTest(driver=name), self.assertRaises(run.Failed):
+                run.run_case([{"do": "sleep", "ms": 1}], str(path), str(path))
+
+    def test_kill_compares_before_and_after(self):
+        # This driver's list of runs grows each time it is started.
+        path = pathlib.Path(self.fake("grows", "list(pathlib.Path(__file__ + '.starts').read_text())"))
+        path.write_text(path.read_text().replace(
+            "for line in sys.stdin:", "open(__file__ + '.starts', 'a').write('s')\nfor line in sys.stdin:"))
+        with self.assertRaisesRegex(run.Failed, "after the kill"):
+            run.run_case([{"do": "kill"}], str(path), str(path))
+
+    def test_db_rows_must_be_exact(self):
+        one = self.fake("one", "[]")
+        run.run_case([{"do": "db", "query": "SELECT 1,'a'", "rows": [[1, "a"]]}], one, one)
+        with self.assertRaises(run.Failed):
+            run.run_case([{"do": "db", "query": "SELECT 1", "rows": [["1"]]}], one, one)
 
     def test_a_failure_or_nothing_run_fails(self):
         one = self.fake("one", "[]")

@@ -26,8 +26,9 @@ One JSON object per line in, one per line out, until end of input; the driver th
 `{"op": "open", "db": PATH}` first. Replies are `{"ok": true, "result": ...}` or
 `{"ok": false, "error": CODE, "message": TEXT}`. Only the code is compared, never the text.
 
-`input`, `value`, `failure` and history `data` are base64 on the wire. A case file writes them as text, or as
-`{"base64": ...}` for bytes that are not UTF-8.
+`input`, `value`, `failure` and history `data` are base64 on the wire, in the standard alphabet with padding. A case file
+writes them as text, or as `{"base64": ...}` for bytes that are not UTF-8. A driver's standard error is free text and is
+not compared.
 
 | op | fields | result |
 |---|---|---|
@@ -70,29 +71,41 @@ and `save`, or an action of the runner:
 
 | action | meaning |
 |---|---|
-| `switch` | close the driver and open the store with the other engine of the pair; every public read of every run, and the SQLite schema, must be the same before and after |
-| `kill` | kill the driver and start it again; every public read must be the same |
+| `switch` | close the driver and open the store with the other engine of the pair. Compared before and after: the SQLite schema, every run's description and history, and the `list`, `find` and `next_due` results for each state, attribute and queue those runs have |
+| `kill` | kill the driver and start it again; the same reads must be the same |
 | `sleep` | wait `ms` milliseconds; the engine reads the system clock |
 | `db` | run `query` on the file, read-only; the rows must equal `rows` exactly |
 
 `expect` must be contained in the result: objects may hold more keys, lists must have the same length, and values must
 have the same type. `"<nonzero>"` stands for any value that is not empty or zero. `save` names a value from a result,
 and `"$name"` uses it later, anywhere but inside
-`steps`, whose labels such as `$end` are sent as written. Before comparing, due times inside event data become `"due":T`, and random child run IDs
-become `child#1`, `child#2` and so on in the order a case first sees them. The runner refuses a case with an unknown
-action or key, and fails when nothing ran.
+`steps`, whose labels such as `$end` are sent as written. Before comparing, only values the engine itself makes random
+or time-dependent are replaced: the due time in the data of `ActivityScheduled`, `SignalWaitStarted` and `TimerStarted`
+becomes `"due":T`, and child run IDs (as a run ID, in `ChildrenStarted`, and in the reason `child ID failed` or
+`cancelled`) become `child#1`, `child#2` and so on in the order a case first sees them. Inputs, results, signals,
+failures and database rows are compared as they are. Delays are checked with `db` steps that bound the stored due time
+against the event that set it, within 250 ms. The runner refuses a case with an unknown action or key, and fails when
+nothing ran.
 
 ## What an implementation must reproduce byte for byte
 
 - The SQLite schema (`cases/schema.json`) and write-ahead-log journal mode.
-- A definition's `spec` column: compact JSON with the keys in the order `retry_delays_ms`, `label`, `next`, `field`,
-  `cases`, `default`, `children`, `kind`, `name`, `millis`, `attempts`, `backoff_ms`; empty ones other than `kind` left
-  out; map keys sorted; `<`, `>`, `&`, U+2028 and U+2029 written as `\u` escapes.
+- Every string and byte field stored with SQLite's TEXT storage class, including bytes that are not UTF-8.
+- JSON the engine writes: compact; in strings `"` and `\` escaped, `\b`, `\f`, `\n`, `\r`, `\t` in short form, other
+  control characters, `<`, `>`, `&`, U+2028 and U+2029 as `\u` with four lowercase hex digits, and everything else
+  (including `/`, DEL and other non-ASCII) as it is.
+- A definition's `spec` column: keys in the order `retry_delays_ms`, `label`, `next`, `field`, `cases`, `default`,
+  `children`, `kind`, `name`, `millis`, `attempts`, `backoff_ms`, empty ones other than `kind` left out; the keys of
+  `cases` in byte order; each child as `name`, `version`, `queue`, an empty queue left out.
 - The start fingerprint in `start_requests.digest`: SHA-256, in hex, over these fields, each preceded by its length as
   8 bytes, big endian: name, version in decimal, queue, input bytes, number of attributes in decimal, then each
   attribute's key and value, keys in byte order.
-- Inputs, results, signal values and failure texts as the bytes given. JSON that the engine builds itself (event data
-  for attributes, schedules, received signals, child IDs and joined results) is compact, with the same escapes.
+- Inputs, results, signal values and failure texts as the bytes given.
+- Event data the engine builds has its object keys in byte order (`due`, `name`; `id`, `name`, `value`; attributes).
+  Caller JSON placed inside it (a received signal's `value`, the results of a `parallel` join) is only compacted, with
+  `<`, `>`, `&`, U+2028 and U+2029 escaped: its key order, repeated keys, number text and existing escapes stay. The
+  joined result of a single `child` is the child's bytes unchanged.
+- Child run IDs: `child-` and 32 lowercase hex digits.
 
 ## Not covered
 
