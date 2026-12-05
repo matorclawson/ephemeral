@@ -43,7 +43,8 @@ class Engine:
     def __init__(self, path, db):
         self.process = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.lines = queue.Queue()
-        threading.Thread(target=self._read, daemon=True).start()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
         reply = self.call({"op": "open", "db": db})
         if not reply.get("ok"):
             raise Failed(f"open: {reply}")
@@ -66,13 +67,23 @@ class Engine:
 
     def close(self):
         self.process.stdin.close()
-        status = self.process.wait(timeout=REPLY_SECONDS)
+        status = self._end()
         if status != 0:
             raise Failed(f"driver exited with status {status}")
 
     def kill(self):
         self.process.kill()
-        self.process.wait(timeout=REPLY_SECONDS)
+        self._end()
+
+    def _end(self):
+        status = self.process.wait(timeout=REPLY_SECONDS)
+        self.reader.join(timeout=REPLY_SECONDS)
+        self.process.stdout.close()
+        try:
+            self.process.stdin.close()
+        except BrokenPipeError:
+            pass
+        return status
 
 
 def encode(value):
@@ -189,7 +200,9 @@ def request_for(case, step):
     request = {"op": step["do"]}
     for key, value in step.items():
         if key in FIELDS:
-            value = case.substitute(value)
+            # A definition holds labels such as "$end", never saved names.
+            if key != "steps":
+                value = case.substitute(value)
             request[key] = encode(value) if key in BYTES else value
     return request
 

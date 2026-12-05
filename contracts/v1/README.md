@@ -77,7 +77,8 @@ and `save`, or an action of the runner:
 
 `expect` must be contained in the result: objects may hold more keys, lists must have the same length, and values must
 have the same type. `"<nonzero>"` stands for any value that is not empty or zero. `save` names a value from a result,
-and `"$name"` uses it later. Before comparing, due times inside event data become `"due":T`, and random child run IDs
+and `"$name"` uses it later, anywhere but inside
+`steps`, whose labels such as `$end` are sent as written. Before comparing, due times inside event data become `"due":T`, and random child run IDs
 become `child#1`, `child#2` and so on in the order a case first sees them. The runner refuses a case with an unknown
 action or key, and fails when nothing ran.
 
