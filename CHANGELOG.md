@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `StartOnceAt`: an idempotent start whose first activity becomes eligible at an absolute instant. It was already in use from an unpublished revision; the database tables are unchanged.
 - Added `contracts/v1`, engine contract cases that do not depend on the implementation language, with a driver for this engine. `make contracts` runs them with both SQLite backends, and `make verify` includes it. The released commands and the database format are unchanged.
 
 ## 0.3.0 — 2026-11-26

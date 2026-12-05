@@ -27,8 +27,8 @@ DUE_EVENTS = {"ActivityScheduled", "SignalWaitStarted", "TimerStarted"}
 REPLY_SECONDS = 30
 # The fields a request may carry. "state" and "after" are not bytes.
 FIELDS = {"name", "version", "steps", "run", "queue", "input", "attrs", "lease_ms", "token",
-          "value", "failure", "key", "equal", "state", "after", "after_id", "limit"}
-OPS = {"register", "start", "start_once", "poll", "finish", "fail_permanent", "heartbeat", "signal",
+          "value", "failure", "key", "equal", "state", "after", "after_id", "limit", "at_ms"}
+OPS = {"register", "start", "start_once", "start_once_at", "poll", "finish", "fail_permanent", "heartbeat", "signal",
        "cancel", "attributes", "describe", "history", "list", "find", "next_due"}
 RUNNER = {
     "switch": set(),

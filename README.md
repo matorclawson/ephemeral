@@ -208,6 +208,8 @@ Use `StartOnce` (CLI `start-once`) when a durable input stream can redeliver a r
 
 Activities may set `retry_delays_ms` to a list of nonnegative durations, one per retry. For example, attempts=3 and retry_delays_ms=[1000,10000] schedules the second attempt one second after failure and the third ten seconds after the next failure. The same policy applies after lease expiry. Use Finish for success or retryable failure and FailPermanent (CLI `fail-permanent`, fields id, token, failure) for a conclusive rejection. A lost external response can require reconciliation.
 
+`StartOnceAt` (embedded Go only, no CLI operation) is `StartOnce` with an absolute instant before which the first activity is not leased. The definition must begin with an activity. The instant is part of the stored request: a replay with another instant, or through `StartOnce`, is a conflict. History records it as `ActivityScheduledFor`.
+
 `NextDue(queue)` (CLI `next-due`) returns the earliest runnable time in milliseconds or an empty result. Workers can subscribe to an application's wake source before consulting NextDue and sleep until the earliest of a hint, due time or bounded fallback. The hint can become stale as other processes commit. Poll still verifies and claims work inside a write transaction. A queue without eligible work uses a read-only check.
 
 ## Scope

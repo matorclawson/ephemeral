@@ -37,6 +37,7 @@ not compared.
 | `register` | `name`, `version`, `steps` as in the main README | |
 | `start` | `run`, `name`, `version`, `queue`, `input`, `attrs` | |
 | `start_once` | as `start` | `created` |
+| `start_once_at` | as `start`, and `at_ms`, the Unix time in milliseconds at which the first activity becomes due; left out, there is no instant | `created` |
 | `poll` | `queue`, `lease_ms` | `task`: null, or `run`, `activity`, `token`, `step`, `attempt`, `input` |
 | `finish` | `run`, `token`, `value`, `failure` | |
 | `fail_permanent` | `run`, `token`, `failure` | |
@@ -99,7 +100,8 @@ nothing ran.
   `cases` in byte order; each child as `name`, `version`, `queue`, an empty queue left out.
 - The start fingerprint in `start_requests.digest`: SHA-256, in hex, over these fields, each preceded by its length as
   8 bytes, big endian: name, version in decimal, queue, input bytes, number of attributes in decimal, then each
-  attribute's key and value, keys in byte order.
+  attribute's key and value, keys in byte order. For `start_once_at` the column holds `at/`, the instant in decimal
+  milliseconds, `/` and that fingerprint.
 - Inputs, results, signal values and failure texts as the bytes given.
 - Event data the engine builds has its object keys in byte order (`due`, `name`; `id`, `name`, `value`; attributes).
   Caller JSON placed inside it (a received signal's `value`, the results of a `parallel` join) is only compacted, with

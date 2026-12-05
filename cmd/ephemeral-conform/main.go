@@ -36,6 +36,7 @@ type request struct {
 	After   int64             `json:"after"`
 	AfterID string            `json:"after_id"`
 	Limit   int               `json:"limit"`
+	AtMS    *int64            `json:"at_ms"`
 }
 
 type reply struct {
@@ -87,7 +88,9 @@ func code(e error) string {
 		"child step needs one child",
 		"parallel needs 1..64 children",
 		"unexpected children",
-		"child needs name and version":
+		"child needs name and version",
+		"run, queue, input and scheduled instant required",
+		"scheduled workflow must begin with an activity":
 		return "invalid"
 	}
 	switch {
@@ -142,6 +145,13 @@ func (d *driver) do(r request) (any, error) {
 		return nil, s.Start(r.Run, r.Name, r.Version, r.Queue, r.Input, r.Attrs)
 	case "start_once":
 		created, e := s.StartOnce(r.Run, r.Name, r.Version, r.Queue, r.Input, r.Attrs)
+		return object{"created": created}, e
+	case "start_once_at":
+		var at time.Time
+		if r.AtMS != nil {
+			at = time.UnixMilli(*r.AtMS)
+		}
+		created, e := s.StartOnceAt(r.Run, r.Name, r.Version, r.Queue, r.Input, r.Attrs, at)
 		return object{"created": created}, e
 	case "poll":
 		t, e := s.Poll(r.Queue, lease)
