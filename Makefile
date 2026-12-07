@@ -6,6 +6,11 @@ DIST := dist
 PKG := ephemeral-$(VERSION)
 FLAGS := -mod=vendor -buildvcs=false -trimpath -ldflags="-s -w"
 PREFIX ?= /usr/local
+# With ZEO_ROOT set, scratch files (mktemp, Go, Python) go to its tmp folder, not the system one.
+ifneq ($(ZEO_ROOT),)
+export TMPDIR := $(ZEO_ROOT)/tmp
+$(shell mkdir -p "$(TMPDIR)")
+endif
 .PHONY: build arm64 test test-portable bench demo release install verify
 build:
 	CGO_ENABLED=1 $(GO) build $(FLAGS) -o ephemeral ./cmd/ephemeral
@@ -48,4 +53,5 @@ examples:
 	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; ./ephemeral "$$d/example.db" < examples/approval.jsonl > "$$d/replies"; python3 -c 'import json,sys; r=list(map(json.loads,open(sys.argv[1]))); assert r[2]==["draft-42"] and r[4]["State"]=="completed" and r[4]["Value"]=={"approved": True} and r[6][-1]["Kind"]=="WorkflowCompleted"' "$$d/replies"
 	python3 examples/demo.py
 	python3 examples/parallel.py
-	CGO_ENABLED=0 $(GO) run -mod=vendor ./examples/retry
+	CGO_ENABLED=0 $(GO) build $(FLAGS) -o "$${ZEO_ROOT:?ZEO_ROOT is not set}/cache/ephemeral/retry" ./examples/retry
+	"$$ZEO_ROOT/cache/ephemeral/retry"
