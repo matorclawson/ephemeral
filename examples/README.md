@@ -7,7 +7,7 @@ From the unpacked source root on Linux, run `make examples` (Go 1.25+, Python 3,
 | Approval in raw JSON | See the shell commands below | The run appears under waiting until a decision arrives. History shows when it was received and consumed. |
 | Worker and human approval | `python3 examples/demo.py` | A worker claims and heartbeats a drafting activity. After it returns a draft, a signal closes the review. |
 | Quick and full reviews | `python3 examples/parallel.py` | Quick returns one result. Full returns both results in definition order even though the length check finishes first. |
-| Retry after reopening the store | `CGO_ENABLED=0 go run -mod=vendor ./examples/retry` | Attempt 1 fails. A newly opened Go store claims attempt 2 and prints HELLO. |
+| Retry after reopening the store | `mkdir -p "$ZEO_ROOT/cache/ephemeral" && CGO_ENABLED=0 go build -mod=vendor -o "$ZEO_ROOT/cache/ephemeral/retry" ./examples/retry && "$ZEO_ROOT/cache/ephemeral/retry"` | Attempt 1 fails. A newly opened Go store claims attempt 2 and prints HELLO. |
 
 ## Send your first workflow directly to the CLI
 

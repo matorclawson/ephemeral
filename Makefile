@@ -32,7 +32,7 @@ verify: test test-portable release
 # Run after make release. Checks copies in a fresh directory, so only the files themselves count.
 .PHONY: release-check
 release-check:
-	@d=$$(mktemp -d) || exit 1; trap 'rm -rf "$$d"' EXIT; \
+	@d=$$(mktemp -d -p "$${ZEO_ROOT:?ZEO_ROOT is not set}/tmp") || exit 1; trap 'rm -rf "$$d"' EXIT; \
 	cp $(DIST)/*.tar.gz $(DIST)/SHA256SUMS "$$d"/ || exit 1; \
 	cd "$$d" || exit 1; \
 	want=$$(printf '%s\n' $(PKG)-linux-arm64.tar.gz $(PKG)-source.tar.gz); \

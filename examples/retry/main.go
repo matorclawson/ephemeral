@@ -71,7 +71,16 @@ func resume(path string) error {
 	return nil
 }
 func run() error {
-	dir, err := os.MkdirTemp("", "ephemeral-retry-*")
+	// Scratch space lives under ZEO_ROOT/tmp, never in the system temporary directory.
+	root := os.Getenv("ZEO_ROOT")
+	if root == "" {
+		return fmt.Errorf("ZEO_ROOT is not set")
+	}
+	scratch := filepath.Join(root, "tmp")
+	if err := os.MkdirAll(scratch, 0o700); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(scratch, "ephemeral-retry-*")
 	if err != nil {
 		return err
 	}
