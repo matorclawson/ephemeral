@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `Store.StartOnceAt`: an idempotent start whose first activity becomes eligible at an absolute instant (milliseconds). The instant is part of the immutable start fingerprint, so a repeat with another instant, or a plain `StartOnce` of the same run, is `ErrStartConflict`.
+
 ## 0.3.0 — 2026-11-24
 
 - Added idempotent workflow submission with conflict detection and immutable start receipts.

@@ -9,9 +9,15 @@ import (
 
 // StartOnceAt starts a workflow whose first activity becomes eligible at an
 // absolute instant. The deadline and start fingerprint are immutable together.
+// The instant is kept in milliseconds: two instants inside one millisecond are
+// the same request. A definition that does not begin with an activity is
+// refused and leaves no run, event or start request behind.
 func (s *Store) StartOnceAt(id, name string, version int, queue string, input json.RawMessage, attrs map[string]string, at time.Time) (bool, error) {
 	if id == "" || queue == "" || at.IsZero() || !json.Valid(input) {
 		return false, errors.New("run, queue, input and scheduled instant required")
+	}
+	if attrs == nil {
+		attrs = map[string]string{}
 	}
 	due := at.UnixMilli()
 	digest := "at/" + strconv.FormatInt(due, 10) + "/" + startFingerprint(name, version, queue, input, attrs)
