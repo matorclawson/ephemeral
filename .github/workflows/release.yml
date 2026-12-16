@@ -13,7 +13,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: make test test-portable examples release verify
+      # The make targets and the retry example write scratch files and builds under ZEO_ROOT.
+      - run: mkdir -p "$ZEO_ROOT/tmp" && make test test-portable examples release verify
+        env:
+          ZEO_ROOT: ${{ runner.temp }}/zeo
       - run: |
           cp dist/linux-arm64/ephemeral ./ephemeral
           python3 examples/demo.py
