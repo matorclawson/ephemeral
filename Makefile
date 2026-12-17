@@ -11,6 +11,13 @@ ifneq ($(ZEO_ROOT),)
 export TMPDIR := $(ZEO_ROOT)/tmp
 $(shell mkdir -p "$(TMPDIR)")
 endif
+# Examples write scratch files, so they refuse to start without ZEO_ROOT. This is checked when make reads the file,
+# before any recipe runs, so a parallel build (-j) cannot start building first.
+ifneq ($(filter demo examples,$(MAKECMDGOALS)),)
+ifeq ($(ZEO_ROOT),)
+$(error ZEO_ROOT is not set)
+endif
+endif
 .PHONY: build arm64 test test-portable bench demo release install verify
 build:
 	CGO_ENABLED=1 $(GO) build $(FLAGS) -o ephemeral ./cmd/ephemeral
@@ -23,11 +30,7 @@ test-portable:
 	CGO_ENABLED=0 $(GO) test -mod=vendor ./...
 bench:
 	MEASURE=1 $(GO) test -count=1 -run TestMeasurement -v
-# Examples write scratch files, so they refuse to start without ZEO_ROOT, before building or running anything.
-.PHONY: need-zeo-root
-need-zeo-root:
-	@: "$${ZEO_ROOT:?ZEO_ROOT is not set}"
-demo: need-zeo-root build
+demo: build
 	python3 examples/demo.py
 install: build
 	install -Dm755 ephemeral "$(DESTDIR)$(PREFIX)/bin/ephemeral"
@@ -52,7 +55,7 @@ release-check:
 	sha256sum --strict -c SHA256SUMS
 
 .PHONY: examples
-examples: need-zeo-root
+examples:
 	CGO_ENABLED=0 $(GO) build $(FLAGS) -o ephemeral ./cmd/ephemeral
 	@set -e; d=$$(mktemp -d "$$ZEO_ROOT/tmp/approval.XXXXXX"); trap 'rm -rf "$$d"' EXIT; ./ephemeral "$$d/example.db" < examples/approval.jsonl > "$$d/replies"; python3 -c 'import json,sys; r=list(map(json.loads,open(sys.argv[1]))); assert r[2]==["draft-42"] and r[4]["State"]=="completed" and r[4]["Value"]=={"approved": True} and r[6][-1]["Kind"]=="WorkflowCompleted"' "$$d/replies"
 	python3 examples/demo.py
