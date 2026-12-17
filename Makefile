@@ -23,7 +23,11 @@ test-portable:
 	CGO_ENABLED=0 $(GO) test -mod=vendor ./...
 bench:
 	MEASURE=1 $(GO) test -count=1 -run TestMeasurement -v
-demo: build
+# Examples write scratch files, so they refuse to start without ZEO_ROOT, before building or running anything.
+.PHONY: need-zeo-root
+need-zeo-root:
+	@: "$${ZEO_ROOT:?ZEO_ROOT is not set}"
+demo: need-zeo-root build
 	python3 examples/demo.py
 install: build
 	install -Dm755 ephemeral "$(DESTDIR)$(PREFIX)/bin/ephemeral"
@@ -48,9 +52,9 @@ release-check:
 	sha256sum --strict -c SHA256SUMS
 
 .PHONY: examples
-examples:
+examples: need-zeo-root
 	CGO_ENABLED=0 $(GO) build $(FLAGS) -o ephemeral ./cmd/ephemeral
-	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; ./ephemeral "$$d/example.db" < examples/approval.jsonl > "$$d/replies"; python3 -c 'import json,sys; r=list(map(json.loads,open(sys.argv[1]))); assert r[2]==["draft-42"] and r[4]["State"]=="completed" and r[4]["Value"]=={"approved": True} and r[6][-1]["Kind"]=="WorkflowCompleted"' "$$d/replies"
+	@set -e; d=$$(mktemp -d "$$ZEO_ROOT/tmp/approval.XXXXXX"); trap 'rm -rf "$$d"' EXIT; ./ephemeral "$$d/example.db" < examples/approval.jsonl > "$$d/replies"; python3 -c 'import json,sys; r=list(map(json.loads,open(sys.argv[1]))); assert r[2]==["draft-42"] and r[4]["State"]=="completed" and r[4]["Value"]=={"approved": True} and r[6][-1]["Kind"]=="WorkflowCompleted"' "$$d/replies"
 	python3 examples/demo.py
 	python3 examples/parallel.py
 	CGO_ENABLED=0 $(GO) build $(FLAGS) -o "$${ZEO_ROOT:?ZEO_ROOT is not set}/cache/ephemeral/retry" ./examples/retry

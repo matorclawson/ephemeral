@@ -6,6 +6,11 @@ import tempfile
 from pathlib import Path
 
 binary = os.environ.get("EPHEMERAL_BIN", "./ephemeral")
+# Scratch space lives under ZEO_ROOT/tmp, never in the system temporary directory.
+if not os.environ.get("ZEO_ROOT"):
+    raise SystemExit("ZEO_ROOT is not set")
+scratch = Path(os.environ["ZEO_ROOT"]) / "tmp"
+scratch.mkdir(parents=True, exist_ok=True)
 
 
 def run(db, op, **fields):
@@ -36,7 +41,7 @@ def review(db, mode, queues):
     return result["Value"]
 
 
-with tempfile.TemporaryDirectory() as folder:
+with tempfile.TemporaryDirectory(dir=scratch) as folder:
     db = Path(folder) / "reviews.db"
     children = []
     for check in ["title-present", "title-length"]:

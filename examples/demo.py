@@ -5,7 +5,13 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-with tempfile.TemporaryDirectory() as folder:
+# Scratch space lives under ZEO_ROOT/tmp, never in the system temporary directory.
+if not os.environ.get("ZEO_ROOT"):
+    raise SystemExit("ZEO_ROOT is not set")
+scratch = Path(os.environ["ZEO_ROOT"]) / "tmp"
+scratch.mkdir(parents=True, exist_ok=True)
+
+with tempfile.TemporaryDirectory(dir=scratch) as folder:
     db = str(Path(folder) / "demo.db")
     def call(op, **fields):
         result = subprocess.run([os.environ.get("EPHEMERAL_BIN", "./ephemeral"), db], input=json.dumps(dict(op=op, **fields)),

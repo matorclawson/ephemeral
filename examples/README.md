@@ -1,6 +1,6 @@
 # Running the examples
 
-From the unpacked source root on Linux, run `make examples` (Go 1.25+, Python 3, Make). It builds a portable local CLI, runs the four examples, and removes the example databases. Set `ZEO_ROOT` to a folder you can write to first: scratch files go to its `tmp` folder and the retry example is built into `cache/ephemeral`. The retry example does not run without it. To run one example using the ARM64 binary archive, extract it on Linux ARM64, enter the extracted directory and use the commands below. The Go example belongs to the source archive.
+From the unpacked source root on Linux, run `make examples` (Go 1.25+, Python 3, Make). It builds a portable local CLI, runs the four examples, and removes the example databases. Set `ZEO_ROOT` to a folder you can write to first: scratch files go to its `tmp` folder and the retry example is built into `cache/ephemeral`. The examples refuse to run without it. To run one example using the ARM64 binary archive, extract it on Linux ARM64, enter the extracted directory and use the commands below. The Go example belongs to the source archive.
 
 | Example | Run from the package root | What to look for |
 |---|---|---|
@@ -16,7 +16,8 @@ Each line of approval.jsonl is a complete request. Run the file against a fresh 
 Run as: your normal user. Where: the repository root or unpacked package, with the ephemeral binary there. sudo: no. Use the same shell for the next command, which reuses $dbdir.
 
 ```sh
-dbdir=$(mktemp -d)
+mkdir -p "${ZEO_ROOT:?ZEO_ROOT is not set}/tmp" &&
+  dbdir=$(mktemp -d "$ZEO_ROOT/tmp/approval.XXXXXX")
 ./ephemeral "$dbdir/example.db" < examples/approval.jsonl
 ```
 
